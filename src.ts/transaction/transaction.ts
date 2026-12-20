@@ -5,6 +5,9 @@ import {
     keccak256, sha256, Signature, SigningKey
 } from "../crypto/index.js";
 import {
+    getAuthorizationYParity, parseAuthorizationSignature
+} from "../crypto/signature.js";
+import {
     concat, decodeRlp, encodeRlp, getBytes, getBigInt, getNumber, hexlify,
     assert, assertArgument, isBytesLike, isHexString, toBeArray, zeroPadValue
 } from "../utils/index.js";
@@ -316,11 +319,11 @@ function handleAuthorizationList(value: any, param: string): Array<Authorization
                 address: <string>handleAddress(auth[1]),
                 nonce: handleUint(auth[2], "nonce"),
                 chainId: handleUint(auth[0], "chainId"),
-                signature: Signature.from({
-                    yParity: <0 | 1>handleNumber(auth[3], "yParity"),
-                    r: zeroPadValue(auth[4], 32),
-                    s: zeroPadValue(auth[5], 32)
-                })
+                signature: parseAuthorizationSignature(
+                    zeroPadValue(auth[4], 32),
+                    zeroPadValue(auth[5], 32),
+                    handleUint(auth[3], "yParity")
+                )
             });
         }
         return result;
@@ -354,13 +357,14 @@ function formatAccessList(value: AccessListish): Array<[ string, Array<string> ]
 
 function formatAuthorizationList(value: Array<Authorization>): Array<Array<string | Uint8Array>> {
     return value.map((a) => {
+        const sig = a.signature;
         return [
             formatNumber(a.chainId, "chainId"),
             a.address,
             formatNumber(a.nonce, "nonce"),
-            formatNumber(a.signature.yParity, "yParity"),
-            toBeArray(a.signature.r),
-            toBeArray(a.signature._s)
+            formatNumber(getAuthorizationYParity(sig), "yParity"),
+            toBeArray(sig.r),
+            toBeArray(sig._s)
         ];
     });
 }

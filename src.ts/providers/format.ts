@@ -3,6 +3,7 @@
  */
 import { getAddress, getCreateAddress } from "../address/index.js";
 import { Signature } from "../crypto/index.js"
+import { parseAuthorizationSignature } from "../crypto/signature.js";
 import { accessListify } from "../transaction/index.js";
 import {
     getBigInt, getNumber, hexlify, isHexString, zeroPadValue,
@@ -17,6 +18,7 @@ import type {
 
 
 const BN_0 = BigInt(0);
+const BN_1 = BigInt(1);
 
 export type FormatFunc = (value: any) => any;
 
@@ -228,7 +230,16 @@ export function formatTransactionResponse(value: any): TransactionResponseParams
                 } else if (yParity === "0x1c") {
                     yParity = 1;
                 }
-                sig = Object.assign({ }, v, { yParity });
+
+                // An invalid yParity is ignored on-chain, but must be preserved so that
+                // the transaction can be re-serialized
+                const networkYParity = (yParity == null) ? null: getBigInt(yParity);
+                if (networkYParity != null && networkYParity !== BN_0 && networkYParity !== BN_1) {
+                    sig = parseAuthorizationSignature(v.r, v.s, networkYParity);
+
+                } else {
+                    sig = Object.assign({ }, v, { yParity });
+                }
             }
 
             return {
