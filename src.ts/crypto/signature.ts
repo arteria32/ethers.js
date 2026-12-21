@@ -56,6 +56,12 @@ function toUint256(value: BigNumberish): string {
     return zeroPadValue(toBeArray(value), 32);
 }
 
+// The only yParity values valid for a signature; anything else indicates an
+// invalid Authorization List entry, which fromNetwork preserves
+function isCanonicalYParity(value: bigint): boolean {
+    return (value === BN_0 || value === BN_1);
+}
+
 /**
  *  A Signature  @TODO
  *
@@ -363,12 +369,12 @@ export class Signature {
         const s = toUint256(sig.s);
 
         const networkYParity = getBigInt(sig.yParity, "sig.yParity");
+        assertArgument(networkYParity >= BN_0, "invalid yParity", "sig.yParity", sig.yParity);
+
         const signature = new Signature(_guard, r, s, ((networkYParity & BN_1) ? 28: 27));
 
         // An out-of-range yParity makes the Authorization invalid, but is preserved
-        if (networkYParity !== BN_0 && networkYParity !== BN_1) {
-            signature.#networkYParity = networkYParity;
-        }
+        if (!isCanonicalYParity(networkYParity)) { signature.#networkYParity = networkYParity; }
 
         return signature;
     }
@@ -460,16 +466,17 @@ export class Signature {
         const result = new Signature(_guard, r, s, v);
         if (networkV) { result.#networkV =  networkV; }
 
-        // Preserve an out-of-range yParity (see fromNetwork)
-        const networkYParity = (<any>sig).networkYParity;
-        if (networkYParity != null) {
-            const value = getBigInt(networkYParity, "sig.networkYParity");
-            if (value !== BN_0 && value !== BN_1) { result.#networkYParity = value; }
-        }
-
         // If multiple of v, yParity, yParityAndS we given, check they match
         assertError(sig.yParity == null || getNumber(sig.yParity, "sig.yParity") === result.yParity, "yParity mismatch");
         assertError(sig.yParityAndS == null || sig.yParityAndS === result.yParityAndS, "yParityAndS mismatch");
+
+        // Preserve an out-of-range yParity (see fromNetwork); checked after the
+        // mismatch checks, so inconsistencies report accurately
+        const networkYParity = (<any>sig).networkYParity;
+        if (networkYParity != null) {
+            const value = getBigInt(networkYParity, "sig.networkYParity");
+            if (!isCanonicalYParity(value)) { result.#networkYParity = value; }
+        }
 
         return result;
     }

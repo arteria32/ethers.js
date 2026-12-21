@@ -208,6 +208,78 @@ describe("Tests Authorization List with an invalid yParity", function() {
         const invalid = Signature.fromNetwork({ r: id("r"), s, yParity: 188 });
         assert.equal(invalid.isValid(), false, "invalid.isValid");
         assert.equal(getNetworkYParity(invalid), "188", "invalid.networkYParity");
+
+        assert.throws(() => Signature.fromNetwork({ r: id("r"), s, yParity: -1 }), (error: any) => {
+            return isError(error, "INVALID_ARGUMENT");
+        }, "negative yParity");
+    });
+
+    it("normalizes geth-style yParity encodings", async function() {
+        for (const [ encoded, parity ] of <Array<[ string, 0 | 1 ]>>[
+            [ "0x1b", 0 ], [ "0x1c", 1 ]
+        ]) {
+            const response = JSON.parse(JSON.stringify(transactionResponse));
+            response.authorizationList[0].yParity = encoded;
+
+            const provider = createProvider((method) => {
+                if (method === "eth_getTransactionByHash") { return response; }
+                return undefined;
+            });
+
+            try {
+                const tx = await provider.getTransaction(transactionHash);
+                assert.ok(tx, "transaction");
+
+                const sig = getAuthorizationSignature(<any>tx);
+                assert.equal(sig.yParity, parity, "yParity");
+                assert.equal(getNetworkYParity(sig), null, "networkYParity");
+            } finally {
+                provider.destroy();
+            }
+        }
+    });
+
+    it("rejects a JSON-RPC response inconsistent with its signature", async function() {
+        // A node reporting a different yParity than the signed bytes contain
+        // cannot be re-hashed consistently
+        const response = JSON.parse(JSON.stringify(transactionResponse));
+        response.authorizationList[0].yParity = "0x1b";
+
+        const provider = createProvider((method) => {
+            if (method === "eth_getTransactionByHash") { return response; }
+            return undefined;
+        });
+
+        try {
+            const tx = await provider.getTransaction(transactionHash);
+            assert.ok(tx, "transaction");
+
+            assert.throws(() => Transaction.from(tx), (error: any) => {
+                return (isError(error, "INVALID_ARGUMENT") && error.message.startsWith("hash mismatch"));
+            }, "hash mismatch");
+        } finally {
+            provider.destroy();
+        }
+    });
+
+    it("preserves an invalid yParity when preparing an RPC transaction", function() {
+        const provider = createProvider((method) => {
+            if (method === "eth_chainId") { return "0x38"; }
+            return undefined;
+        });
+
+        try {
+            const rpcTx = <any>provider.getRpcTransaction(<any>Transaction.from(rawTransaction));
+            const auths = rpcTx.authorizationList;
+            assert.ok(Array.isArray(auths) && auths.length === 1, "authorizationList");
+
+            // The raw values are passed through, so the request matches the network
+            assert.equal(auths[0].yParity, "0xbc", "yParity");
+            assert.equal(auths[0].s, transactionResponse.authorizationList[0].s, "s");
+            assert.equal(auths[0].r, transactionResponse.authorizationList[0].r, "r");
+        } finally {
+            provider.destroy();
+        }
     });
 
     for (const yParity of [ 0, 1, 2, 3, 27, 28, 188, (2n ** 200n) + 1n ]) {

@@ -865,9 +865,12 @@ export abstract class JsonRpcApiProvider extends AbstractProvider {
                     address: a.address,
                     nonce: toQuantity(a.nonce),
                     chainId: toQuantity(a.chainId),
-                    yParity: toQuantity(a.signature.yParity),
+
+                    // An invalid Authorization is preserved as received; the network
+                    // will ignore it
+                    yParity: toQuantity(a.signature.networkYParity ?? a.signature.yParity),
                     r: toQuantity(a.signature.r),
-                    s: toQuantity(a.signature.s),
+                    s: toQuantity(a.signature._s),
                 }
             });
         }
