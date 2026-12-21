@@ -121,6 +121,10 @@ export class Signature {
      *
      *  It is normalized to the values ``27`` or ``28`` for legacy
      *  purposes.
+     *
+     *  If the ``yParity`` received from the network was neither ``0`` nor
+     *  ``1``, this value is undefined and accessing it throws; see
+     *  [[networkYParity]].
      */
     get v(): 27 | 28 {
         assertArgument(this.#networkYParity == null, "invalid yParity", "v", this.#networkYParity);
@@ -166,8 +170,7 @@ export class Signature {
      *  See ``v`` for more details on how this value is used.
      */
     get yParity(): 0 | 1 {
-        assertArgument(this.#networkYParity == null, "invalid yParity", "yParity", this.#networkYParity);
-        return (this.#v === 27) ? 0: 1;
+        return (this.v === 27) ? 0: 1;
     }
 
     /**
