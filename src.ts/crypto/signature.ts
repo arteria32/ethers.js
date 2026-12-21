@@ -56,10 +56,6 @@ function toUint256(value: BigNumberish): string {
     return zeroPadValue(toBeArray(value), 32);
 }
 
-// The yParity of an Authorization List signature as it was received from the
-// network, when it was neither 0 nor 1 (see Signature.fromNetwork)
-const networkYParities: WeakMap<Signature, bigint> = new WeakMap();
-
 /**
  *  A Signature  @TODO
  *
@@ -71,6 +67,7 @@ export class Signature {
     #s: string;
     #v: 27 | 28;
     #networkV: null | bigint;
+    #networkYParity: null | bigint;
 
     /**
      *  The ``r`` value for a signature.
@@ -112,7 +109,7 @@ export class Signature {
      */
     isValid(): boolean {
         const s = BigInt(this.#s);
-        return (!networkYParities.has(this) && s <= BN_N_2);
+        return (this.#networkYParity == null && s <= BN_N_2);
     }
 
     /**
@@ -126,7 +123,7 @@ export class Signature {
      *  purposes.
      */
     get v(): 27 | 28 {
-        assertArgument(!networkYParities.has(this), "invalid yParity", "v", networkYParities.get(this));
+        assertArgument(this.#networkYParity == null, "invalid yParity", "v", this.#networkYParity);
         return this.#v;
     }
     set v(value: BigNumberish) {
@@ -140,6 +137,18 @@ export class Signature {
      *  transactions, this value is ``null``.
      */
     get networkV(): null | bigint { return this.#networkV; }
+
+    /**
+     *  The ``yParity`` as it was received from the network, if it was neither
+     *  ``0`` nor ``1``; otherwise ``null``.
+     *
+     *  An [[link-eip-7702]] Authorization with such a ``yParity`` is invalid
+     *  and ignored on-chain, but it may still be included in a transaction.
+     *  The value is preserved so that the transaction which contains it can
+     *  be re-serialized and hashed; the Signature itself is invalid (see
+     *  [[isValid]]).
+     */
+    get networkYParity(): null | bigint { return this.#networkYParity; }
 
     /**
      *  The chain ID for EIP-155 legacy transactions. For non-legacy
@@ -157,7 +166,7 @@ export class Signature {
      *  See ``v`` for more details on how this value is used.
      */
     get yParity(): 0 | 1 {
-        assertArgument(!networkYParities.has(this), "invalid yParity", "yParity", networkYParities.get(this));
+        assertArgument(this.#networkYParity == null, "invalid yParity", "yParity", this.#networkYParity);
         return (this.#v === 27) ? 0: 1;
     }
 
@@ -195,6 +204,7 @@ export class Signature {
         this.#s = s;
         this.#v = v;
         this.#networkV = null;
+        this.#networkYParity = null;
     }
 
     /**
@@ -216,8 +226,7 @@ export class Signature {
         if (this.networkV) { result.#networkV =  this.networkV; }
 
         // ...and the yParity of an invalid Authorization List signature
-        const networkYParity = networkYParities.get(this);
-        if (networkYParity != null) { networkYParities.set(result, networkYParity); }
+        result.#networkYParity = this.#networkYParity;
 
         return result;
     }
@@ -228,9 +237,7 @@ export class Signature {
     clone(): Signature {
         const clone = new Signature(_guard, this.r, this._s, this.#v);
         if (this.networkV) { clone.#networkV = this.networkV; }
-
-        const networkYParity = networkYParities.get(this);
-        if (networkYParity != null) { networkYParities.set(clone, networkYParity); }
+        clone.#networkYParity = this.#networkYParity;
 
         return clone;
     }
@@ -246,7 +253,7 @@ export class Signature {
             r: this.r, s: this._s, v: this.#v,
         };
 
-        const networkYParity = networkYParities.get(this);
+        const networkYParity = this.#networkYParity;
         if (networkYParity != null) { result.networkYParity = networkYParity.toString(); }
 
         return result;
@@ -257,7 +264,7 @@ export class Signature {
     }
 
     toString(): string {
-        const v = networkYParities.get(this) ?? this.#v;
+        const v = this.#networkYParity ?? this.#v;
         if (this.isValid()) {
             return `Signature { r: ${ this.r }, s: ${ this._s }, v: ${ v } }`;
         }
@@ -344,21 +351,22 @@ export class Signature {
      *
      *  An Authorization with a ``yParity`` other than ``0`` or ``1`` is invalid
      *  and ignored on-chain, but it may still be included in a transaction. The
-     *  value is preserved (see [[getAuthorizationYParity]]) so that the
-     *  transaction can be re-serialized and hashed; the Signature itself is
-     *  invalid (see [[isValid]]).
+     *  value is preserved (see [[networkYParity]]) so that the transaction can
+     *  be re-serialized and hashed; the Signature itself is invalid (see
+     *  [[isValid]]).
      */
     static fromNetwork(_r: BigNumberish, _s: BigNumberish, yParity: BigNumberish): Signature {
         const r = toUint256(_r);
         const s = toUint256(_s);
 
         const networkYParity = getBigInt(yParity, "yParity");
-        if (networkYParity === BN_0 || networkYParity === BN_1) {
-            return Signature.from({ r, s, yParity: <0 | 1>Number(networkYParity) });
+        const signature = new Signature(_guard, r, s, ((networkYParity & BN_1) ? 28: 27));
+
+        // An out-of-range yParity makes the Authorization invalid, but is preserved
+        if (networkYParity !== BN_0 && networkYParity !== BN_1) {
+            signature.#networkYParity = networkYParity;
         }
 
-        const signature = Signature.from({ r, s, v: ((networkYParity & BN_1) ? 28: 27) });
-        networkYParities.set(signature, networkYParity);
         return signature;
     }
 
@@ -453,7 +461,7 @@ export class Signature {
         const networkYParity = (<any>sig).networkYParity;
         if (networkYParity != null) {
             const value = getBigInt(networkYParity, "sig.networkYParity");
-            if (value !== BN_0 && value !== BN_1) { networkYParities.set(result, value); }
+            if (value !== BN_0 && value !== BN_1) { result.#networkYParity = value; }
         }
 
         // If multiple of v, yParity, yParityAndS we given, check they match
@@ -462,15 +470,4 @@ export class Signature {
 
         return result;
     }
-}
-
-/**
- *  Returns the ``yParity`` to use when serializing %%signature%% as part of an
- *  [[link-eip-7702]] Authorization List entry, which may be a value other than
- *  ``0`` or ``1`` if that is what the network used.
- *
- *  @_ignore
- */
-export function getAuthorizationYParity(signature: Signature): 0 | 1 | bigint {
-    return networkYParities.get(signature) ?? signature.yParity;
 }

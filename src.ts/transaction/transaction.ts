@@ -4,7 +4,6 @@ import { ZeroAddress } from "../constants/addresses.js";
 import {
     keccak256, sha256, Signature, SigningKey
 } from "../crypto/index.js";
-import { getAuthorizationYParity } from "../crypto/signature.js";
 import {
     concat, decodeRlp, encodeRlp, getBytes, getBigInt, getNumber, hexlify,
     assert, assertArgument, isBytesLike, isHexString, toBeArray, zeroPadValue
@@ -360,7 +359,8 @@ function formatAuthorizationList(value: Array<Authorization>): Array<Array<strin
             formatNumber(a.chainId, "chainId"),
             a.address,
             formatNumber(a.nonce, "nonce"),
-            formatNumber(getAuthorizationYParity(sig), "yParity"),
+            // An invalid yParity is preserved, so the transaction can be re-serialized
+            formatNumber(sig.networkYParity ?? sig.yParity, "yParity"),
             toBeArray(sig.r),
             toBeArray(sig._s)
         ];

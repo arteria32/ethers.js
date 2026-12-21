@@ -63,7 +63,8 @@ function getAuthorizationSignature(tx: Transaction): Signature {
 
 // The yParity a signature was parsed with, if it was not 0 or 1
 function getNetworkYParity(sig: Signature): null | string {
-    return (JSON.parse(JSON.stringify(sig)).networkYParity ?? null);
+    const value = sig.networkYParity;
+    return ((value != null) ? value.toString(): null);
 }
 
 function createProvider(process: (method: string, params: Array<any>) => any): JsonRpcProvider {
