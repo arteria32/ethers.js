@@ -200,12 +200,12 @@ describe("Tests Authorization List with an invalid yParity", function() {
     it("creates a signature from network values", function() {
         const s = zeroPadValue("0x1234", 32);
 
-        const valid = Signature.fromNetwork(id("r"), s, 1);
+        const valid = Signature.fromNetwork({ r: id("r"), s, yParity: 1 });
         assert.equal(valid.isValid(), true, "valid.isValid");
         assert.equal(valid.yParity, 1, "valid.yParity");
         assert.equal(getNetworkYParity(valid), null, "valid.networkYParity");
 
-        const invalid = Signature.fromNetwork(id("r"), s, 188);
+        const invalid = Signature.fromNetwork({ r: id("r"), s, yParity: 188 });
         assert.equal(invalid.isValid(), false, "invalid.isValid");
         assert.equal(getNetworkYParity(invalid), "188", "invalid.networkYParity");
     });

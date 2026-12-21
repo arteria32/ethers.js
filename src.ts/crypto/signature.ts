@@ -358,11 +358,11 @@ export class Signature {
      *  be re-serialized and hashed; the Signature itself is invalid (see
      *  [[isValid]]).
      */
-    static fromNetwork(_r: BigNumberish, _s: BigNumberish, yParity: BigNumberish): Signature {
-        const r = toUint256(_r);
-        const s = toUint256(_s);
+    static fromNetwork(sig: { r: BigNumberish, s: BigNumberish, yParity: BigNumberish }): Signature {
+        const r = toUint256(sig.r);
+        const s = toUint256(sig.s);
 
-        const networkYParity = getBigInt(yParity, "yParity");
+        const networkYParity = getBigInt(sig.yParity, "sig.yParity");
         const signature = new Signature(_guard, r, s, ((networkYParity & BN_1) ? 28: 27));
 
         // An out-of-range yParity makes the Authorization invalid, but is preserved

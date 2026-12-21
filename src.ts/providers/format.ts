@@ -234,7 +234,7 @@ export function formatTransactionResponse(value: any): TransactionResponseParams
                 // the transaction can be re-serialized
                 const networkYParity = (yParity == null) ? null: getBigInt(yParity);
                 if (networkYParity != null && networkYParity !== BN_0 && networkYParity !== BN_1) {
-                    sig = Signature.fromNetwork(v.r, v.s, networkYParity);
+                    sig = Signature.fromNetwork({ r: v.r, s: v.s, yParity: networkYParity });
 
                 } else {
                     sig = Object.assign({ }, v, { yParity });

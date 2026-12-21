@@ -316,11 +316,11 @@ function handleAuthorizationList(value: any, param: string): Array<Authorization
                 address: <string>handleAddress(auth[1]),
                 nonce: handleUint(auth[2], "nonce"),
                 chainId: handleUint(auth[0], "chainId"),
-                signature: Signature.fromNetwork(
-                    zeroPadValue(auth[4], 32),
-                    zeroPadValue(auth[5], 32),
-                    handleUint(auth[3], "yParity")
-                )
+                signature: Signature.fromNetwork({
+                    r: zeroPadValue(auth[4], 32),
+                    s: zeroPadValue(auth[5], 32),
+                    yParity: handleUint(auth[3], "yParity")
+                })
             });
         }
         return result;
