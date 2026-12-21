@@ -57,7 +57,7 @@ function toUint256(value: BigNumberish): string {
 }
 
 // The yParity of an Authorization List signature as it was received from the
-// network, when it was neither 0 nor 1 (see parseAuthorizationSignature)
+// network, when it was neither 0 nor 1 (see Signature.fromNetwork)
 const networkYParities: WeakMap<Signature, bigint> = new WeakMap();
 
 /**
@@ -338,6 +338,31 @@ export class Signature {
     }
 
     /**
+     *  Creates a [[Signature]] from the ``r``, ``s`` and ``yParity`` values of
+     *  an [[link-eip-7702]] Authorization List entry, as received from the
+     *  network.
+     *
+     *  An Authorization with a ``yParity`` other than ``0`` or ``1`` is invalid
+     *  and ignored on-chain, but it may still be included in a transaction. The
+     *  value is preserved (see [[getAuthorizationYParity]]) so that the
+     *  transaction can be re-serialized and hashed; the Signature itself is
+     *  invalid (see [[isValid]]).
+     */
+    static fromNetwork(_r: BigNumberish, _s: BigNumberish, yParity: BigNumberish): Signature {
+        const r = toUint256(_r);
+        const s = toUint256(_s);
+
+        const networkYParity = getBigInt(yParity, "yParity");
+        if (networkYParity === BN_0 || networkYParity === BN_1) {
+            return Signature.from({ r, s, yParity: <0 | 1>Number(networkYParity) });
+        }
+
+        const signature = Signature.from({ r, s, v: ((networkYParity & BN_1) ? 28: 27) });
+        networkYParities.set(signature, networkYParity);
+        return signature;
+    }
+
+    /**
      *  Creates a new [[Signature]].
      *
      *  If no %%sig%% is provided, a new [[Signature]] is created
@@ -424,7 +449,7 @@ export class Signature {
         const result = new Signature(_guard, r, s, v);
         if (networkV) { result.#networkV =  networkV; }
 
-        // Preserve an out-of-range yParity (see parseAuthorizationSignature)
+        // Preserve an out-of-range yParity (see fromNetwork)
         const networkYParity = (<any>sig).networkYParity;
         if (networkYParity != null) {
             const value = getBigInt(networkYParity, "sig.networkYParity");
@@ -437,32 +462,6 @@ export class Signature {
 
         return result;
     }
-}
-
-/**
- *  Creates a [[Signature]] from the ``r``, ``s`` and ``yParity`` values of an
- *  [[link-eip-7702]] Authorization List entry, as received from the network.
- *
- *  An Authorization with a ``yParity`` other than ``0`` or ``1`` is invalid
- *  and ignored on-chain, but it may still be included in a transaction. The
- *  value is preserved (see [[getAuthorizationYParity]]) so that the
- *  transaction can be re-serialized and hashed; the Signature itself is
- *  invalid (see [[Signature.isValid]]).
- *
- *  @_ignore
- */
-export function parseAuthorizationSignature(_r: BigNumberish, _s: BigNumberish, yParity: BigNumberish): Signature {
-    const r = toUint256(_r);
-    const s = toUint256(_s);
-
-    const networkYParity = getBigInt(yParity, "yParity");
-    if (networkYParity === BN_0 || networkYParity === BN_1) {
-        return Signature.from({ r, s, yParity: <0 | 1>Number(networkYParity) });
-    }
-
-    const signature = Signature.from({ r, s, v: ((networkYParity & BN_1) ? 28: 27) });
-    networkYParities.set(signature, networkYParity);
-    return signature;
 }
 
 /**

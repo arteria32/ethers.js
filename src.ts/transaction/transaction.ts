@@ -4,9 +4,7 @@ import { ZeroAddress } from "../constants/addresses.js";
 import {
     keccak256, sha256, Signature, SigningKey
 } from "../crypto/index.js";
-import {
-    getAuthorizationYParity, parseAuthorizationSignature
-} from "../crypto/signature.js";
+import { getAuthorizationYParity } from "../crypto/signature.js";
 import {
     concat, decodeRlp, encodeRlp, getBytes, getBigInt, getNumber, hexlify,
     assert, assertArgument, isBytesLike, isHexString, toBeArray, zeroPadValue
@@ -319,7 +317,7 @@ function handleAuthorizationList(value: any, param: string): Array<Authorization
                 address: <string>handleAddress(auth[1]),
                 nonce: handleUint(auth[2], "nonce"),
                 chainId: handleUint(auth[0], "chainId"),
-                signature: parseAuthorizationSignature(
+                signature: Signature.fromNetwork(
                     zeroPadValue(auth[4], 32),
                     zeroPadValue(auth[5], 32),
                     handleUint(auth[3], "yParity")
